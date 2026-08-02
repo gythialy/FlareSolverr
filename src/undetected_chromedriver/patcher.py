@@ -127,13 +127,14 @@ class Patcher(object):
             self.platform_name = "win32"
             self.exe_name %= ".exe"
         if self.platform.endswith(("linux", "linux2")):
-            self.platform_name = "linux64"
+            # Chrome for Testing ships linux-arm64 since 153; the host arch decides.
+            self.platform_name = "linux-arm64" if platform.machine().lower() in ("aarch64", "arm64") else "linux64"
             self.exe_name %= ""
         if self.platform.endswith("darwin"):
             if self.is_old_chromedriver:
                 self.platform_name = "mac64"
             else:
-                self.platform_name = "mac-x64"
+                self.platform_name = "mac-arm64" if platform.machine().lower() == "arm64" else "mac-x64"
             self.exe_name %= ""
         if self.platform.startswith("freebsd"):
             self.platform_name = "freebsd"
@@ -166,6 +167,10 @@ class Patcher(object):
             self._custom_exe_path = True
 
         if self._custom_exe_path:
+            # The packaged driver is built for the host arch and browser version; downloading
+            # another one would rename it over this file and lose its permissions.
+            if os.access(self.executable_path, os.X_OK) and self._driver_runs():
+                return
             ispatched = self.is_binary_patched(self.executable_path)
             if not ispatched:
                 return self.patch_exe()
@@ -411,6 +416,20 @@ class Patcher(object):
             with io.open(executable_path, "rb") as fh:
                 return fh.read().find(b"undetected chromedriver") != -1
         except FileNotFoundError:
+            return False
+
+    def _driver_runs(self):
+        """Whether the packaged driver executes on this host (it is built for the host arch)."""
+        try:
+            proc = subprocess.run(
+                [self.executable_path, "--version"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=10,
+                check=False,
+            )
+            return proc.returncode == 0
+        except (OSError, subprocess.SubprocessError):
             return False
 
     def patch_exe(self):
