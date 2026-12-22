@@ -217,16 +217,15 @@ def get_webdriver(proxy: dict = None) -> WebDriver:
     # For normal headless mode:
     # options.add_argument('--headless')
 
-    # if we are inside the Docker container, we avoid downloading the driver
     driver_exe_path = None
-    version_main = None
+    # The driver must match the installed browser, in Docker too: otherwise the latest
+    # driver is downloaded and refuses to drive an older Chromium.
+    version_main = get_chrome_major_version()
     if os.path.exists("/app/chromedriver"):
-        # running inside Docker
+        # running inside Docker: patch the driver that ships with the image
         driver_exe_path = "/app/chromedriver"
-    else:
-        version_main = get_chrome_major_version()
-        if PATCHED_DRIVER_PATH is not None:
-            driver_exe_path = PATCHED_DRIVER_PATH
+    elif PATCHED_DRIVER_PATH is not None:
+        driver_exe_path = PATCHED_DRIVER_PATH
 
     # detect chrome path
     browser_executable_path = get_chrome_exe_path()
